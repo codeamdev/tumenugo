@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
-import { eq, desc } from 'drizzle-orm'
+import { eq, desc, and } from 'drizzle-orm'
 import { requireTenantSession } from '@/lib/auth/session'
 import { requireActiveTenant } from '@/lib/tenant'
 import { withTenant } from '@/lib/db/tenant-db'
@@ -369,23 +369,61 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 
         const addedTotals = calcOrderTotals(cartItems, prodsForCalc, { deliveryFee: 0 })
 
+        // Fetch existing pending items for merge check
+        const existingItems = await db
+          .select()
+          .from(orderItems)
+          .where(and(eq(orderItems.orderId, order.id), eq(orderItems.status, 'pending')))
+
+        let addedSubtotal = 0
+        let addedTotal = 0
+
         for (const item of addData.items) {
           const prod = item.productId ? allProds.find((p) => p.id === item.productId) : null
           const cartItem = cartItems[addData.items.indexOf(item)]
-          const itemTotal = calcItemTotal(cartItem)
           const unitPrice = item.productId ? parseFloat(prod?.price ?? '0') : (item.customPrice ?? 0)
-          await db.insert(orderItems).values({
-            orderId: order.id,
-            productId: item.productId ?? null,
-            productSnapshot: { name: prod?.name ?? item.customName ?? '', price: prod?.price ?? String(item.customPrice ?? 0) },
-            quantity: item.quantity,
-            unitPrice: String(unitPrice),
-            modifierSnapshot: item.modifiers.map((m) => ({ ...m, priceDelta: String(m.priceDelta) })),
-            modifiersTotal: String(item.modifiers.reduce((s, m) => s + m.priceDelta, 0)),
-            itemTotal: String(itemTotal),
-            notes: item.notes,
-            status: 'pending',
-          })
+          const noMods = item.modifiers.length === 0
+          const itemNotes = item.notes ?? ''
+
+          // Merge into existing row if same catalog product, no modifiers, same notes
+          const existing = noMods && item.productId
+            ? existingItems.find((ei) =>
+                ei.productId === item.productId &&
+                Array.isArray(ei.modifierSnapshot) && ei.modifierSnapshot.length === 0 &&
+                (ei.notes ?? '') === itemNotes &&
+                ei.status === 'pending'
+              )
+            : null
+
+          if (existing) {
+            const newQty = existing.quantity + item.quantity
+            const newItemTotal = unitPrice * newQty
+            const prevItemTotal = parseFloat(existing.itemTotal ?? '0')
+            addedSubtotal += newItemTotal - prevItemTotal
+            addedTotal += newItemTotal - prevItemTotal
+            await db.update(orderItems)
+              .set({ quantity: newQty, itemTotal: String(newItemTotal) })
+              .where(eq(orderItems.id, existing.id))
+            // Update in-memory list to prevent double-merge if same product appears twice in addData
+            existing.quantity = newQty
+            existing.itemTotal = String(newItemTotal)
+          } else {
+            const itemTotal = calcItemTotal(cartItem)
+            addedSubtotal += itemTotal
+            addedTotal += itemTotal
+            await db.insert(orderItems).values({
+              orderId: order.id,
+              productId: item.productId ?? null,
+              productSnapshot: { name: prod?.name ?? item.customName ?? '', price: prod?.price ?? String(item.customPrice ?? 0) },
+              quantity: item.quantity,
+              unitPrice: String(unitPrice),
+              modifierSnapshot: item.modifiers.map((m) => ({ ...m, priceDelta: String(m.priceDelta) })),
+              modifiersTotal: String(item.modifiers.reduce((s, m) => s + m.priceDelta, 0)),
+              itemTotal: String(itemTotal),
+              notes: item.notes,
+              status: 'pending',
+            })
+          }
         }
 
         // Merge tax breakdown
@@ -398,11 +436,9 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
             : { ...tl }
         }
 
-        const newSubtotal = parseFloat(order.subtotal ?? '0') + addedTotals.subtotal
+        const newSubtotal = parseFloat(order.subtotal ?? '0') + addedSubtotal
         const newTaxAmount = parseFloat(order.taxAmount ?? '0') + addedTotals.taxTotal
-        // Use addedTotals.total (not subtotal+taxTotal separately) so tip/delivery
-        // contributions from new items are included correctly if ever added.
-        const newTotal = parseFloat(order.total ?? '0') + addedTotals.total
+        const newTotal = parseFloat(order.total ?? '0') + addedTotal
 
         const [updatedOrder] = await db
           .update(orders)
