@@ -127,11 +127,14 @@ export async function GET(req: NextRequest) {
     const pendingPayments = await db
       .select({
         id: orders.id,
+        displayCode: orders.displayCode,
         closedAt: orders.closedAt,
         total: orders.total,
         customerName: orders.customerName,
         paymentNotes: orders.paymentNotes,
         type: orders.type,
+        tableId: orders.tableId,
+        notes: orders.notes,
       })
       .from(orders)
       .where(
@@ -141,6 +144,25 @@ export async function GET(req: NextRequest) {
         )
       )
       .orderBy(orders.closedAt)
+
+    // Load items for each pending payment
+    const pendingIds = pendingPayments.map((p) => p.id)
+    let pendingItemsMap: Record<string, { name: string; quantity: number; unitPrice: string }[]> = {}
+    if (pendingIds.length > 0) {
+      const pendingItemRows = await db
+        .select({
+          orderId: orderItems.orderId,
+          name: sql<string>`${orderItems.productSnapshot}->>'name'`,
+          quantity: orderItems.quantity,
+          unitPrice: orderItems.unitPrice,
+        })
+        .from(orderItems)
+        .where(inArray(orderItems.orderId, pendingIds))
+      for (const row of pendingItemRows) {
+        if (!pendingItemsMap[row.orderId!]) pendingItemsMap[row.orderId!] = []
+        pendingItemsMap[row.orderId!].push({ name: row.name, quantity: row.quantity, unitPrice: row.unitPrice })
+      }
+    }
 
     // KPIs
     const totalSales = closedOrders.reduce((s, o) => s + parseFloat(o.total ?? '0'), 0)
@@ -293,11 +315,15 @@ export async function GET(req: NextRequest) {
       lowRotation,
       pendingPayments: pendingPayments.map((o) => ({
         id: o.id,
+        displayCode: o.displayCode ?? null,
         closedAt: o.closedAt?.toISOString() ?? null,
         total: parseFloat(o.total ?? '0'),
         customerName: o.customerName ?? '—',
         paymentNotes: o.paymentNotes ?? '',
         type: o.type,
+        tableName: null,
+        notes: o.notes ?? null,
+        items: pendingItemsMap[o.id] ?? [],
       })),
       cancelledOrders: cancelledOrders.map((o) => ({
         id: o.id,

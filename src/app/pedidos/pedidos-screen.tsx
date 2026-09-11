@@ -12,7 +12,7 @@ import { useToast } from '@/components/ui/use-toast'
 import { ModifiersModal } from '@/app/pos/modifiers-modal'
 import {
   Plus, Trash2, Search, UtensilsCrossed, Truck, BarChart3, ShoppingBag,
-  ChevronLeft, RefreshCw, LogOut, Clock, CheckCircle2, Minus, SlidersHorizontal,
+  ChevronLeft, ChevronRight, RefreshCw, LogOut, Clock, CheckCircle2, Minus, SlidersHorizontal,
 } from 'lucide-react'
 import type { PaymentMethodConfig } from '@/lib/payment-methods'
 
@@ -165,11 +165,12 @@ export function PedidosScreen({
   const [loadingHistorial, setLoadingHistorial] = useState(false)
 
   // Historial filters
-  const todayStr = new Date().toISOString().slice(0, 10)
-  const [hDateFrom, setHDateFrom] = useState(todayStr)
-  const [hDateTo,   setHDateTo]   = useState(todayStr)
-  const [hMethod,   setHMethod]   = useState('')
-  const [hType,     setHType]     = useState('')
+  function colToday(): string {
+    return new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' })
+  }
+  const [hDate,   setHDate]   = useState(colToday)
+  const [hMethod, setHMethod] = useState('')
+  const [hType,   setHType]   = useState('')
   const [filterOpen, setFilterOpen] = useState(false)
 
   // â"€â"€ Modifiers modal (for add-to-order)
@@ -247,21 +248,28 @@ export function PedidosScreen({
     setRefreshing(false)
   }
 
-  const fetchHistorial = useCallback(async (from?: string, to?: string) => {
+  const fetchHistorial = useCallback(async (date?: string) => {
     setLoadingHistorial(true)
     try {
-      const f = from ?? hDateFrom
-      const t = to   ?? hDateTo
-      const res = await fetch(`/api/tenant/orders?historial=true&from=${f}&to=${t}`)
+      const d = date ?? hDate
+      const res = await fetch(`/api/tenant/orders?historial=true&from=${d}&to=${d}`)
       if (!res.ok) return
       const json = await res.json()
       setHistorialOrders(json.data ?? [])
     } catch { /* silent */ } finally { setLoadingHistorial(false) }
-  }, [hDateFrom, hDateTo])
+  }, [hDate])
 
   useEffect(() => {
     if (listTab === 'historial') fetchHistorial()
   }, [listTab, fetchHistorial])
+
+  function shiftDay(delta: number) {
+    const d = new Date(hDate + 'T12:00:00')
+    d.setDate(d.getDate() + delta)
+    const next = d.toISOString().slice(0, 10)
+    setHDate(next)
+    fetchHistorial(next)
+  }
 
   const filteredHistorial = useMemo(() => {
     return historialOrders.filter((o) => {
@@ -270,6 +278,14 @@ export function PedidosScreen({
       return true
     })
   }, [historialOrders, hMethod, hType])
+
+  function hDateLabel(iso: string): string {
+    const today = colToday()
+    const yesterday = (() => { const d = new Date(today + 'T12:00:00'); d.setDate(d.getDate() - 1); return d.toISOString().slice(0, 10) })()
+    if (iso === today) return 'Hoy'
+    if (iso === yesterday) return 'Ayer'
+    return new Date(iso + 'T12:00:00').toLocaleDateString('es-CO', { weekday: 'short', day: 'numeric', month: 'short' })
+  }
 
   // â"€â"€ Grouped orders â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
 
@@ -668,31 +684,37 @@ export function PedidosScreen({
             </div>
           </div>
 
+          {/* Navegador día a día (historial) */}
+          {listTab === 'historial' && (
+            <div className="flex items-center justify-between gap-2 px-1">
+              <button onClick={() => shiftDay(-1)} className="p-1.5 rounded-lg hover:bg-muted transition-colors">
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-semibold">{hDateLabel(hDate)}</span>
+                <span className="text-xs text-muted-foreground">{hDate}</span>
+                {hDate !== colToday() && (
+                  <button
+                    onClick={() => { const t = colToday(); setHDate(t); fetchHistorial(t) }}
+                    className="text-xs text-primary hover:underline"
+                  >
+                    Ir a hoy
+                  </button>
+                )}
+              </div>
+              <button
+                onClick={() => shiftDay(1)}
+                disabled={hDate >= colToday()}
+                className="p-1.5 rounded-lg hover:bg-muted transition-colors disabled:opacity-30"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+
           {/* Panel de filtros historial */}
           {listTab === 'historial' && filterOpen && (
             <div className="border rounded-xl p-4 space-y-4 bg-muted/30">
-              <div className="flex gap-3 flex-wrap items-end">
-                <div className="space-y-1">
-                  <label className="text-xs font-medium text-muted-foreground">Desde</label>
-                  <input
-                    type="date"
-                    value={hDateFrom}
-                    max={hDateTo}
-                    onChange={(e) => { setHDateFrom(e.target.value); fetchHistorial(e.target.value, hDateTo) }}
-                    className="rounded-md border bg-background px-2 py-1.5 text-sm"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-xs font-medium text-muted-foreground">Hasta</label>
-                  <input
-                    type="date"
-                    value={hDateTo}
-                    min={hDateFrom}
-                    onChange={(e) => { setHDateTo(e.target.value); fetchHistorial(hDateFrom, e.target.value) }}
-                    className="rounded-md border bg-background px-2 py-1.5 text-sm"
-                  />
-                </div>
-              </div>
               <div className="space-y-1.5">
                 <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Forma de pago</p>
                 <div className="flex flex-wrap gap-2">

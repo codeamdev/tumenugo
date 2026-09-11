@@ -19,11 +19,15 @@ const COLORS = ['#2563eb', '#16a34a', '#ea580c', '#9333ea', '#0891b2', '#dc2626'
 
 interface PendingPayment {
   id: string
+  displayCode: string | null
   closedAt: string | null
   total: number
   customerName: string
   paymentNotes: string
   type: string
+  tableName: string | null
+  notes: string | null
+  items: { name: string; quantity: number; unitPrice: string }[]
 }
 
 interface CancelledOrder {
@@ -119,6 +123,7 @@ export default function InformesPage() {
   const [data, setData] = useState<ReportData | null>(null)
   const [loading, setLoading] = useState(true)
   const [collect, setCollect] = useState<CollectState | null>(null)
+  const [expandedPending, setExpandedPending] = useState<string | null>(null)
 
   const fmt = (n: number) => formatCurrency(n, data?.currencySign ?? '$')
 
@@ -353,6 +358,76 @@ export default function InformesPage() {
         </Card>
       </div>
 
+      {/* Cuentas por cobrar (fiado) */}
+      <Card className="p-4 space-y-3">
+        <div className="flex items-center gap-2">
+          <Clock className="h-4 w-4 text-amber-500" />
+          <h2 className="font-semibold text-sm">Cuentas por cobrar</h2>
+          {(data?.kpis.pendingCount ?? 0) > 0 && (
+            <span className="ml-auto text-sm font-semibold text-amber-600">
+              Total: {fmt(data?.kpis.totalPending ?? 0)}
+            </span>
+          )}
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Pedidos cerrados con método de crédito aún sin cobrar (todos los períodos)
+        </p>
+        {loading
+          ? <Skeleton className="h-32 w-full" />
+          : (data?.pendingPayments?.length ?? 0) === 0
+          ? <p className="text-sm text-muted-foreground py-8 text-center">No hay cuentas pendientes 🎉</p>
+          : (
+            <div className="space-y-0 divide-y text-sm">
+              {data!.pendingPayments.map((p) => {
+                const isOpen = expandedPending === p.id
+                const origin = p.type === 'table' ? `Mesa ${p.tableName ?? ''}` : p.type === 'delivery' ? 'Domicilio' : p.type === 'bar' ? 'Barra' : 'Para llevar'
+                return (
+                  <div key={p.id} className="py-2.5 space-y-2">
+                    <div className="flex items-center justify-between gap-3">
+                      <button
+                        className="min-w-0 flex-1 text-left"
+                        onClick={() => setExpandedPending(isOpen ? null : p.id)}
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold font-mono text-xs">{p.displayCode ?? p.id.slice(-6).toUpperCase()}</span>
+                          <span className="text-muted-foreground text-xs">{origin}</span>
+                          {p.customerName && p.customerName !== '—' && <span className="font-medium text-amber-800 truncate">{p.customerName}</span>}
+                        </div>
+                        <p className="text-xs text-muted-foreground mt-0.5">
+                          {p.closedAt ? new Date(p.closedAt).toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'}
+                        </p>
+                      </button>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="font-bold text-amber-700">{fmt(p.total)}</span>
+                        <Button size="sm" variant="outline" className="text-xs h-7 border-green-600 text-green-700 hover:bg-green-50" onClick={() => openCollect(p)}>
+                          Cobrar
+                        </Button>
+                      </div>
+                    </div>
+                    {isOpen && (
+                      <div className="ml-1 space-y-2">
+                        {p.notes && (
+                          <p className="text-xs text-muted-foreground italic">Nota: {p.notes}</p>
+                        )}
+                        {p.items.length > 0 && (
+                          <div className="rounded-lg border bg-muted/30 divide-y text-xs">
+                            {p.items.map((it, i) => (
+                              <div key={i} className="flex justify-between px-3 py-1.5">
+                                <span>{it.quantity}× {it.name}</span>
+                                <span className="font-medium">{fmt(parseFloat(it.unitPrice) * it.quantity)}</span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          )}
+      </Card>
+
       {/* Top 10 + Baja rotación */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Top 10 */}
@@ -410,48 +485,6 @@ export default function InformesPage() {
             )}
         </Card>
       </div>
-      {/* Cuentas por cobrar (fiado) */}
-      <Card className="p-4 space-y-3">
-        <div className="flex items-center gap-2">
-          <Clock className="h-4 w-4 text-amber-500" />
-          <h2 className="font-semibold text-sm">Cuentas por cobrar</h2>
-          {(data?.kpis.pendingCount ?? 0) > 0 && (
-            <span className="ml-auto text-sm font-semibold text-amber-600">
-              Total: {fmt(data?.kpis.totalPending ?? 0)}
-            </span>
-          )}
-        </div>
-        <p className="text-xs text-muted-foreground">
-          Pedidos cerrados con método de crédito aún sin cobrar (todos los períodos)
-        </p>
-        {loading
-          ? <Skeleton className="h-32 w-full" />
-          : (data?.pendingPayments?.length ?? 0) === 0
-          ? <p className="text-sm text-muted-foreground py-8 text-center">No hay cuentas pendientes 🎉</p>
-          : (
-            <div className="space-y-0 divide-y text-sm">
-              {data!.pendingPayments.map((p) => (
-                <div key={p.id} className="flex items-center justify-between py-2.5 gap-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="font-semibold text-amber-800 truncate">{p.customerName}</p>
-                    {p.paymentNotes && (
-                      <p className="text-xs text-muted-foreground truncate">{p.paymentNotes}</p>
-                    )}
-                    <p className="text-xs text-muted-foreground">
-                      {p.closedAt ? new Date(p.closedAt).toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-3 shrink-0">
-                    <span className="font-bold text-amber-700">{fmt(p.total)}</span>
-                    <Button size="sm" variant="outline" className="text-xs h-7 border-green-600 text-green-700 hover:bg-green-50" onClick={() => openCollect(p)}>
-                      Cobrar
-                    </Button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-      </Card>
       {/* Pedidos cancelados */}
       <Card className="p-4 space-y-3">
         <div className="flex items-center gap-2">

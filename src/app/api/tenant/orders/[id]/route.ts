@@ -309,9 +309,23 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
         }
 
         const primaryMethod = toDbMethod(validPayments[0].method)
+        // Store original closed date in notes so the UI can show "fiado cobrado el X"
+        const originalDate = order.closedAt
+          ? order.closedAt.toLocaleDateString('es-CO', { timeZone: 'America/Bogota', day: '2-digit', month: 'short', year: 'numeric' })
+          : null
+        const collectedNotes = originalDate
+          ? `[Fiado cobrado el ${originalDate}]${payData.paymentNotes ? ' ' + payData.paymentNotes : ''}`
+          : (payData.paymentNotes ?? null)
+
         const [updated] = await db
           .update(orders)
-          .set({ paymentStatus: 'paid', paymentMethod: primaryMethod, paymentNotes: payData.paymentNotes ?? null, updatedAt: new Date() })
+          .set({
+            paymentStatus: 'paid',
+            paymentMethod: primaryMethod,
+            paymentNotes: collectedNotes,
+            closedAt: new Date(),  // move to collection date so it appears in today's reports
+            updatedAt: new Date(),
+          })
           .where(eq(orders.id, params.id))
           .returning()
 
