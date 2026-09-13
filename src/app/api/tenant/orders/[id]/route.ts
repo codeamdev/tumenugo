@@ -314,7 +314,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
           ? order.closedAt.toLocaleDateString('es-CO', { timeZone: 'America/Bogota', day: '2-digit', month: 'short', year: 'numeric' })
           : null
         const collectedNotes = originalDate
-          ? `[Fiado cobrado el ${originalDate}]${payData.paymentNotes ? ' ' + payData.paymentNotes : ''}`
+          ? `[Crédito cobrado el ${originalDate}]${payData.paymentNotes ? ' ' + payData.paymentNotes : ''}`
           : (payData.paymentNotes ?? null)
 
         const [updated] = await db

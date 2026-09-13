@@ -115,8 +115,8 @@ export async function GET(req: NextRequest) {
   ws2.addRow(['Ticket promedio', paidOrders.length > 0
     ? paidOrders.reduce((s, o) => s + parseFloat(o.total ?? '0'), 0) / paidOrders.length : 0])
   ws2.addRow(['Total propinas', paidOrders.reduce((s, o) => s + parseFloat(o.tipAmount ?? '0'), 0)])
-  ws2.addRow(['Cuentas por cobrar (fiado)', fiadoOrders.length])
-  ws2.addRow(['Monto fiado pendiente', fiadoOrders.reduce((s, o) => s + parseFloat(o.total ?? '0'), 0)])
+  ws2.addRow(['Cuentas por cobrar (crédito)', fiadoOrders.length])
+  ws2.addRow(['Monto crédito pendiente', fiadoOrders.reduce((s, o) => s + parseFloat(o.total ?? '0'), 0)])
   ws2.columns = [{ key: 'a', width: 24 }, { key: 'b', width: 20 }]
 
   const buf = await wb.xlsx.writeBuffer()
