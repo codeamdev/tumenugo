@@ -4,7 +4,7 @@ import { eq, desc, and, ne, inArray, notInArray, sql, gte, lt, lte } from 'drizz
 import { requireTenantSession } from '@/lib/auth/session'
 import { requireActiveTenant } from '@/lib/tenant'
 import { withTenant } from '@/lib/db/tenant-db'
-import { orders, orderItems, products, tables, taxRates } from '@/lib/db/schema/tenant'
+import { orders, orderItems, products, tables, taxRates, cashRegisterEntries } from '@/lib/db/schema/tenant'
 import { calcOrderTotals, calcItemTotal } from '@/lib/order-calc'
 import { randomUUID } from 'crypto'
 
@@ -105,10 +105,26 @@ export async function GET(request: NextRequest) {
       .groupBy(orderItems.orderId)
 
     const countMap = Object.fromEntries(counts.map((c) => [c.orderId, c.count]))
+
+    // For historial: fetch payment entries so split payments can be shown per method
+    let entriesMap: Record<string, { paymentMethod: string; amount: number }[]> = {}
+    if (historial) {
+      const entries = await db
+        .select({ orderId: cashRegisterEntries.orderId, paymentMethod: cashRegisterEntries.paymentMethod, amount: cashRegisterEntries.amount })
+        .from(cashRegisterEntries)
+        .where(inArray(cashRegisterEntries.orderId, orderList.map((o) => o.id)))
+      for (const e of entries) {
+        if (!e.orderId) continue
+        if (!entriesMap[e.orderId]) entriesMap[e.orderId] = []
+        entriesMap[e.orderId].push({ paymentMethod: e.paymentMethod, amount: parseFloat(e.amount) })
+      }
+    }
+
     return orderList.map((o) => ({
       ...o,
       tableName: o.tableId ? (tableNameMap[o.tableId] ?? null) : null,
       itemsCount: countMap[o.id] ?? 0,
+      paymentEntries: entriesMap[o.id] ?? [],
     }))
   })
 

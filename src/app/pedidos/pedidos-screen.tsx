@@ -102,6 +102,7 @@ interface DBOrder {
   paymentMethod?: string | null
   paymentStatus?: string | null
   paymentNotes?: string | null
+  paymentEntries?: { paymentMethod: string; amount: number }[]
   itemsCount?: number
   items?: DBOrderItem[]
 }
@@ -273,7 +274,13 @@ export function PedidosScreen({
 
   const filteredHistorial = useMemo(() => {
     return historialOrders.filter((o) => {
-      if (hMethod && o.paymentMethod !== hMethod) return false
+      if (hMethod) {
+        const entries = o.paymentEntries ?? []
+        const match = entries.length > 0
+          ? entries.some((e) => e.paymentMethod === hMethod)
+          : o.paymentMethod === hMethod
+        if (!match) return false
+      }
       if (hType && o.type !== hType) return false
       return true
     })
@@ -834,13 +841,33 @@ export function PedidosScreen({
                           </span>
                         </div>
                         <div className="flex flex-col items-end gap-1">
-                          <span className="font-bold text-sm">{fmt(parseFloat(o.total ?? '0'))}</span>
-                          <span className={`text-xs px-2 py-0.5 rounded-full ${cfg.badge}`}>{cfg.label}</span>
-                          {o.paymentMethod && (
-                            <span className="text-xs text-muted-foreground">
-                              {paymentMethods.find((m) => m.key === o.paymentMethod)?.label ?? o.paymentMethod}
-                            </span>
-                          )}
+                          {(() => {
+                            const entries = o.paymentEntries ?? []
+                            const total = parseFloat(o.total ?? '0')
+                            const isSplit = entries.length > 1
+                            // When filter active and split: show filtered-method amount + total
+                            const filteredEntry = hMethod && isSplit ? entries.find((e) => e.paymentMethod === hMethod) : null
+                            return (
+                              <>
+                                <span className="font-bold text-sm">
+                                  {filteredEntry
+                                    ? <>{fmt(filteredEntry.amount)} <span className="font-normal text-muted-foreground">({fmt(total)})</span></>
+                                    : fmt(total)
+                                  }
+                                </span>
+                                <span className={`text-xs px-2 py-0.5 rounded-full ${cfg.badge}`}>{cfg.label}</span>
+                                {isSplit ? (
+                                  <span className="text-xs text-muted-foreground">
+                                    {entries.map((e) => `${paymentMethods.find((m) => m.key === e.paymentMethod)?.label ?? e.paymentMethod} ${fmt(e.amount)}`).join(' · ')}
+                                  </span>
+                                ) : o.paymentMethod ? (
+                                  <span className="text-xs text-muted-foreground">
+                                    {paymentMethods.find((m) => m.key === o.paymentMethod)?.label ?? o.paymentMethod}
+                                  </span>
+                                ) : null}
+                              </>
+                            )
+                          })()}
                         </div>
                       </div>
                     )
