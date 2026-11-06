@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
-import { eq, inArray } from 'drizzle-orm'
+import { eq, inArray, lt, and, asc } from 'drizzle-orm'
 import { withTenant } from '@/lib/db/tenant-db'
 import { users, refreshTokens } from '@/lib/db/schema/tenant'
 import { publicDb } from '@/lib/db/public-db'
@@ -134,6 +134,21 @@ export async function POST(request: NextRequest) {
     const expiresAt = new Date(Date.now() + REFRESH_TTL_MS)
 
     await withTenant(tenant.schemaName, async (db) => {
+      // Limpia tokens vencidos del usuario
+      await db.delete(refreshTokens).where(
+        and(eq(refreshTokens.userId, user!.id), lt(refreshTokens.expiresAt, new Date()))
+      )
+      // Limita a 3 sesiones activas: borra la más antigua si supera el límite
+      const active = await db.select({ id: refreshTokens.id })
+        .from(refreshTokens)
+        .where(and(eq(refreshTokens.userId, user!.id), eq(refreshTokens.revokedAt, null as never)))
+        .orderBy(asc(refreshTokens.createdAt))
+      if (active.length >= 3) {
+        const toDelete = active.slice(0, active.length - 2).map((r) => r.id)
+        for (const id of toDelete) {
+          await db.delete(refreshTokens).where(eq(refreshTokens.id, id))
+        }
+      }
       await db.insert(refreshTokens).values({ userId: user!.id, tokenHash, expiresAt })
     })
 

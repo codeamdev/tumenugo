@@ -46,6 +46,12 @@ interface Props {
   defaultOpeningAmount?: number
 }
 
+function isFromPreviousDay(dateStr: string) {
+  const bogotaToday = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' })
+  const bogotaDate = new Date(dateStr).toLocaleDateString('en-CA', { timeZone: 'America/Bogota' })
+  return bogotaDate < bogotaToday
+}
+
 export function CajaClient({ register, summary, history, currencySign, paymentMethodLabels, defaultOpeningAmount = 0 }: Props) {
   const router = useRouter()
   const { toast } = useToast()
@@ -94,6 +100,31 @@ export function CajaClient({ register, summary, history, currencySign, paymentMe
     : 0
   const hasDifference = Math.abs(totalDiff) > 0.01
   const notesRequired = hasDifference && !closeNotes.trim()
+
+  async function handleQuickClose() {
+    if (!summary) return
+    setLoading(true)
+    try {
+      const countedByMethodNums: Record<string, number> = { cash: 0 }
+      for (const [method, amount] of Object.entries(summary.byPaymentMethod)) {
+        countedByMethodNums[method] = amount
+      }
+      const res = await fetch('/api/tenant/caja', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'close', countedByMethod: countedByMethodNums }),
+      })
+      const json = await res.json()
+      if (!res.ok) {
+        toast({ title: 'Error', description: json.error, variant: 'destructive' })
+        return
+      }
+      toast({ title: 'Caja cerrada', description: 'Cierre sin arqueo registrado.' })
+      router.refresh()
+    } finally {
+      setLoading(false)
+    }
+  }
 
   async function handleClose() {
     if (!summary || !countedByMethod['cash']) return
@@ -155,6 +186,26 @@ export function CajaClient({ register, summary, history, currencySign, paymentMe
           {register ? 'Abierta' : 'Cerrada'}
         </Badge>
       </div>
+
+      {/* ── Caja de día anterior sin cerrar ──────────────────────────────────── */}
+      {register?.openedAt && isFromPreviousDay(register.openedAt) && (
+        <div className="flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-amber-900 dark:border-amber-800/40 dark:bg-amber-900/20 dark:text-amber-400">
+          <AlertTriangle className="h-5 w-5 mt-0.5 shrink-0" />
+          <div>
+            <p className="font-semibold text-sm">Caja del día anterior sin cerrar</p>
+            <p className="text-sm">
+              Esta caja fue abierta el{' '}
+              {new Date(register.openedAt).toLocaleDateString('es-CO', {
+                timeZone: 'America/Bogota',
+                weekday: 'long',
+                day: 'numeric',
+                month: 'long',
+              })}
+              . Realiza el cierre antes de registrar ventas del nuevo día.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* ── No register: open form ─────────────────────────────────────────────── */}
       {!register && (
@@ -339,15 +390,27 @@ export function CajaClient({ register, summary, history, currencySign, paymentMe
               />
             </div>
 
-            <Button
-              variant="destructive"
-              onClick={handleClose}
-              disabled={!countedByMethod['cash'] || loading || notesRequired}
-              loading={loading}
-            >
-              <Lock className="h-4 w-4 mr-2" />
-              Cerrar caja
-            </Button>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <Button
+                variant="destructive"
+                onClick={handleClose}
+                disabled={!countedByMethod['cash'] || loading || notesRequired}
+                loading={loading}
+              >
+                <Lock className="h-4 w-4 mr-2" />
+                Cerrar caja
+              </Button>
+              <Button
+                variant="outline"
+                onClick={handleQuickClose}
+                disabled={loading}
+                loading={loading}
+                className="border-orange-300 text-orange-700 hover:bg-orange-50 dark:border-orange-800 dark:text-orange-400 dark:hover:bg-orange-950/30"
+              >
+                <Lock className="h-4 w-4 mr-2" />
+                Cerrar sin arqueo
+              </Button>
+            </div>
           </Card>
         </>
       )}

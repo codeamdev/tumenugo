@@ -26,6 +26,7 @@ interface Props {
     prepTimeMin?: number | null
     isAvailable?: boolean
     inStock?: boolean
+    tracksInventory?: boolean
     sortOrder?: number
     flavors?: string[] | null
   }
@@ -47,6 +48,7 @@ export function ProductForm({ categories, taxRates, initial }: Props) {
     prepTimeMin: initial?.prepTimeMin ?? 0,
     isAvailable: initial?.isAvailable ?? true,
     inStock: initial?.inStock ?? true,
+    tracksInventory: initial?.tracksInventory ?? false,
     sortOrder: initial?.sortOrder ?? 0,
     flavors: (initial?.flavors ?? []) as string[],
   })
@@ -228,6 +230,22 @@ export function ProductForm({ categories, taxRates, initial }: Props) {
             >
               <span className={`h-2 w-2 rounded-full ${form.inStock ? 'bg-emerald-500' : 'bg-red-500'}`} />
               {form.inStock ? 'En stock' : 'Agotado'}
+            </button>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Inventario</Label>
+            <p className="text-xs text-muted-foreground">Activar para descontar insumos automáticamente al vender (requiere configurar receta en Inventario)</p>
+            <button
+              type="button"
+              onClick={() => setForm((f) => ({ ...f, tracksInventory: !f.tracksInventory }))}
+              className={`inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-sm font-semibold border-2 transition-all ${
+                form.tracksInventory
+                  ? 'border-blue-400 bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300 dark:border-blue-700'
+                  : 'border-gray-300 bg-gray-50 text-gray-500 dark:bg-gray-950 dark:text-gray-400 dark:border-gray-700'
+              }`}
+            >
+              <span className={`h-2 w-2 rounded-full ${form.tracksInventory ? 'bg-blue-500' : 'bg-gray-400'}`} />
+              {form.tracksInventory ? 'Maneja inventario' : 'Sin inventario'}
             </button>
           </div>
         </CardContent>

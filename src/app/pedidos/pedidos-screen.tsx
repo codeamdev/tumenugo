@@ -188,6 +188,15 @@ export function PedidosScreen({
     setNotesDraft(detailOrder?.notes ?? '')
   }, [detailOrder?.id])
 
+  useEffect(() => {
+    if (!detailOrder?.id || detailOrder.status !== 'closed') { setPayHistory([]); return }
+    setLoadingPayHistory(true)
+    fetch(`/api/tenant/orders/${detailOrder.id}/payment-history`)
+      .then((r) => r.ok ? r.json() : { data: [] })
+      .then((j) => setPayHistory(j.data ?? []))
+      .finally(() => setLoadingPayHistory(false))
+  }, [detailOrder?.id, detailOrder?.status])
+
   async function saveNotes() {
     if (!detailOrder) return
     setSavingNotes(true)
@@ -216,6 +225,19 @@ export function PedidosScreen({
   const [editPayLines, setEditPayLines] = useState<{ method: string; amount: string }[]>([])
   const [editPayNotes, setEditPayNotes] = useState('')
   const [savingEditPay, setSavingEditPay] = useState(false)
+
+  // -- Payment history
+  type PayHistoryRow = {
+    id: string
+    action: 'initial_close' | 'payment_update' | 'credit_collected'
+    paymentsBefore: { method: string; amount: number }[] | null
+    paymentsAfter: { method: string; amount: number }[]
+    paymentNotes: string | null
+    changedByName: string | null
+    changedAt: string | null
+  }
+  const [payHistory, setPayHistory] = useState<PayHistoryRow[]>([])
+  const [loadingPayHistory, setLoadingPayHistory] = useState(false)
 
   // â"€â"€ Add-to-order state
   const [showAddToOrder, setShowAddToOrder] = useState(false)
@@ -1035,6 +1057,48 @@ export function PedidosScreen({
             </div>
           </div>
 
+          {/* Payment history */}
+          {detailOrder.status === 'closed' && (payHistory.length > 0 || loadingPayHistory) && (
+            <div className="rounded-xl border overflow-hidden">
+              <div className="p-3 border-b bg-muted/30">
+                <p className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">Historial de pagos</p>
+              </div>
+              {loadingPayHistory ? (
+                <div className="p-4 text-sm text-muted-foreground">Cargando...</div>
+              ) : (
+                <div className="divide-y">
+                  {payHistory.map((row, i) => {
+                    const ACTION_LABELS: Record<string, string> = {
+                      initial_close: 'Pago inicial',
+                      payment_update: 'Pago editado',
+                      credit_collected: 'Crédito cobrado',
+                    }
+                    const dt = row.changedAt ? new Date(row.changedAt).toLocaleString('es-CO', { timeZone: 'America/Bogota', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''
+                    return (
+                      <div key={row.id} className="p-3 space-y-1.5 text-sm">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold">{ACTION_LABELS[row.action] ?? row.action}</span>
+                          <span className="text-xs text-muted-foreground">{dt}{row.changedByName ? ` · ${row.changedByName}` : ''}</span>
+                        </div>
+                        {row.action === 'payment_update' && row.paymentsBefore && row.paymentsBefore.length > 0 && (
+                          <p className="text-xs text-muted-foreground line-through">
+                            {row.paymentsBefore.map((p) => `${paymentMethods.find((m) => m.key === p.method)?.label ?? p.method} ${fmt(p.amount)}`).join(' · ')}
+                          </p>
+                        )}
+                        <p className="text-muted-foreground">
+                          {row.paymentsAfter.map((p) => `${paymentMethods.find((m) => m.key === p.method)?.label ?? p.method} ${fmt(p.amount)}`).join(' · ')}
+                        </p>
+                        {row.paymentNotes && (
+                          <p className="text-xs text-muted-foreground italic">"{row.paymentNotes}"</p>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Actions */}
           <div className="flex gap-3 flex-wrap">
             {isReady && (
@@ -1147,6 +1211,10 @@ export function PedidosScreen({
                     setDetailOrder((prev) => prev ? { ...prev, paymentMethod: json.data.paymentMethod, paymentNotes: json.data.paymentNotes } : prev)
                     setShowEditPay(false)
                     toast({ title: 'Pago actualizado' })
+                    // Reload history
+                    fetch(`/api/tenant/orders/${detailOrder.id}/payment-history`)
+                      .then((r) => r.ok ? r.json() : { data: [] })
+                      .then((j) => setPayHistory(j.data ?? []))
                   } finally { setSavingEditPay(false) }
                 }}
               >

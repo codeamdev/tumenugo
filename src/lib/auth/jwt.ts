@@ -1,7 +1,7 @@
 import { SignJWT, jwtVerify, type JWTPayload } from 'jose'
 
 const ACCESS_TTL = 15 * 60 // 15 minutes
-const REFRESH_TTL = 7 * 24 * 60 * 60 // 7 days
+const REFRESH_TTL = 24 * 60 * 60 // 24 hours
 
 function getSecret(key: string): Uint8Array {
   const secret = process.env[key]

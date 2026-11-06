@@ -171,6 +171,17 @@ export async function POST(req: NextRequest) {
           .limit(1)
 
         if (existing) {
+          const bogotaNow = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' })
+          const bogotaOpened = existing.openedAt!.toLocaleDateString('en-CA', { timeZone: 'America/Bogota' })
+          if (bogotaOpened < bogotaNow) {
+            const legible = existing.openedAt!.toLocaleDateString('es-CO', {
+              timeZone: 'America/Bogota',
+              weekday: 'long',
+              day: 'numeric',
+              month: 'long',
+            })
+            throw new Error(`Hay una caja del ${legible} sin cerrar. Debes cerrarla antes de iniciar el nuevo día.`)
+          }
           throw new Error('Ya hay una caja abierta')
         }
 

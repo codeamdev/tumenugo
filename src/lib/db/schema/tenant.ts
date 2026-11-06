@@ -9,6 +9,7 @@ import {
   numeric,
   pgEnum,
   real,
+  date,
 } from 'drizzle-orm/pg-core'
 
 // ─── Enums ────────────────────────────────────────────────────────────────────
@@ -63,6 +64,19 @@ export const entryTypeEnum = pgEnum('entry_type', [
   'refund',
   'adjustment',
   'tip',
+])
+
+export const inventoryMovementTypeEnum = pgEnum('inventory_movement_type', [
+  'in',
+  'out',
+  'adjustment',
+  'expired',
+])
+
+export const paymentHistoryActionEnum = pgEnum('payment_history_action', [
+  'initial_close',
+  'payment_update',
+  'credit_collected',
 ])
 
 // ─── Users & Auth ─────────────────────────────────────────────────────────────
@@ -138,6 +152,7 @@ export const products = pgTable('products', {
   inStock: boolean('in_stock').notNull().default(true),
   sortOrder: integer('sort_order').notNull().default(0),
   flavors: jsonb('flavors').$type<string[]>().notNull().default([]),
+  tracksInventory: boolean('tracks_inventory').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow(),
 })
@@ -260,6 +275,56 @@ export const cashRegisterEntries = pgTable('cash_register_entries', {
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
 })
 
+// ─── Inventory / Inventario ───────────────────────────────────────────────────
+
+export const inventoryItems = pgTable('inventory_items', {
+  id:          uuid('id').primaryKey().defaultRandom(),
+  name:        text('name').notNull(),
+  unit:        text('unit').notNull().default('unidad'),
+  stock:       numeric('stock', { precision: 12, scale: 3 }).notNull().default('0'),
+  minStock:    numeric('min_stock', { precision: 12, scale: 3 }).notNull().default('0'),
+  costPerUnit: numeric('cost_per_unit', { precision: 12, scale: 2 }),
+  expiresAt:   date('expires_at'),
+  notes:       text('notes'),
+  isActive:    boolean('is_active').notNull().default(true),
+  createdAt:   timestamp('created_at', { withTimezone: true }).defaultNow(),
+  updatedAt:   timestamp('updated_at', { withTimezone: true }).defaultNow(),
+})
+
+export const productRecipes = pgTable('product_recipes', {
+  id:              uuid('id').primaryKey().defaultRandom(),
+  productId:       uuid('product_id').notNull(),
+  inventoryItemId: uuid('inventory_item_id').notNull(),
+  quantity:        numeric('quantity', { precision: 12, scale: 3 }).notNull(),
+})
+
+export const inventoryMovements = pgTable('inventory_movements', {
+  id:              uuid('id').primaryKey().defaultRandom(),
+  inventoryItemId: uuid('inventory_item_id').notNull(),
+  type:            inventoryMovementTypeEnum('type').notNull(),
+  quantity:        numeric('quantity', { precision: 12, scale: 3 }).notNull(),
+  referenceType:   text('reference_type'),
+  referenceId:     uuid('reference_id'),
+  notes:           text('notes'),
+  createdBy:       uuid('created_by'),
+  createdAt:       timestamp('created_at', { withTimezone: true }).defaultNow(),
+})
+
+// ─── Payment History ──────────────────────────────────────────────────────────
+
+export interface PaymentEntry { method: string; amount: number }
+
+export const orderPaymentHistory = pgTable('order_payment_history', {
+  id:             uuid('id').primaryKey().defaultRandom(),
+  orderId:        uuid('order_id').notNull(),
+  action:         paymentHistoryActionEnum('action').notNull(),
+  paymentsBefore: jsonb('payments_before').$type<PaymentEntry[]>(),
+  paymentsAfter:  jsonb('payments_after').notNull().$type<PaymentEntry[]>(),
+  paymentNotes:   text('payment_notes'),
+  changedBy:      uuid('changed_by'),
+  changedAt:      timestamp('changed_at', { withTimezone: true }).defaultNow(),
+})
+
 // ─── Purchases / Compras ──────────────────────────────────────────────────────
 
 export const purchaseProducts = pgTable('purchase_products', {
@@ -298,6 +363,10 @@ export type OrderItem = typeof orderItems.$inferSelect
 export type CashRegister = typeof cashRegisters.$inferSelect
 export type PurchaseProduct = typeof purchaseProducts.$inferSelect
 export type Purchase = typeof purchases.$inferSelect
+export type InventoryItem = typeof inventoryItems.$inferSelect
+export type OrderPaymentHistoryRow = typeof orderPaymentHistory.$inferSelect
+export type ProductRecipe = typeof productRecipes.$inferSelect
+export type InventoryMovement = typeof inventoryMovements.$inferSelect
 
 export interface TaxBreakdownEntry {
   name: string
