@@ -8,12 +8,8 @@ import { and, eq, gte, lte, inArray, sql, desc } from 'drizzle-orm'
 import { buildMethodLabels } from '@/lib/payment-methods'
 import type { PosConfig } from '@/lib/db/schema/public'
 
-function localDateStr(): string {
-  const now = new Date()
-  const y = now.getFullYear()
-  const m = String(now.getMonth() + 1).padStart(2, '0')
-  const d = String(now.getDate()).padStart(2, '0')
-  return `${y}-${m}-${d}`
+function localDateStr(tz = 'America/Bogota'): string {
+  return new Date().toLocaleDateString('en-CA', { timeZone: tz })
 }
 
 /**
@@ -68,18 +64,22 @@ export async function GET(req: NextRequest) {
   let to: Date
 
   if (rangeParam === 'shift') {
-    // Usar la apertura del turno actual como inicio del rango
-    const openReg = await withTenant(tenant.schemaName, async (db) => {
+    // Mostrar el turno activo o, si está cerrado, el último turno cerrado
+    const lastReg = await withTenant(tenant.schemaName, async (db) => {
       const [reg] = await db
-        .select({ openedAt: cashRegisters.openedAt })
+        .select({ openedAt: cashRegisters.openedAt, closedAt: cashRegisters.closedAt, status: cashRegisters.status })
         .from(cashRegisters)
-        .where(eq(cashRegisters.status, 'open'))
         .orderBy(desc(cashRegisters.openedAt))
         .limit(1)
       return reg ?? null
     })
-    from = openReg?.openedAt ?? startOfDay(localDateStr(), tz)
-    to   = new Date()
+    if (lastReg) {
+      from = lastReg.openedAt!
+      to   = lastReg.status === 'open' ? new Date() : lastReg.closedAt!
+    } else {
+      from = startOfDay(localDateStr(tz), tz)
+      to   = new Date()
+    }
   } else {
     const fromStr = searchParams.get('from') ?? localDateStr()
     const toStr   = searchParams.get('to')   ?? localDateStr()
