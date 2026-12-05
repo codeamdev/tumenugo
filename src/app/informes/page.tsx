@@ -101,7 +101,7 @@ function formatDate(iso: string) {
 }
 
 const QUICK_RANGES = [
-  { label: 'Turno', key: 'shift' },
+  { label: 'Hoy', key: 'shift' },
   { label: 'Semana', key: 'week' },
   { label: 'Mes', key: 'month' },
 ]
@@ -427,6 +427,23 @@ export default function InformesPage() {
             </div>
           )}
       </Card>
+
+      {/* Por tipo de pedido */}
+      {!loading && Object.keys(data?.byType ?? {}).length > 0 && (
+        <Card className="p-4 space-y-3">
+          <h2 className="font-semibold text-sm">Por tipo de pedido</h2>
+          <div className="space-y-1.5">
+            {Object.entries(data!.byType).map(([key, val]) => (
+              <div key={key} className="flex items-center justify-between text-sm">
+                <span className="text-muted-foreground">
+                  {key === 'table' ? '🍽 Mesa' : key === 'delivery' ? '🛵 Domicilio' : key === 'bar' ? '☕ Barra' : '🥡 Para llevar'}
+                </span>
+                <span className="font-medium">{fmt(val)}</span>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
 
       {/* Top 10 + Baja rotación */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
